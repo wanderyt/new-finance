@@ -3,6 +3,7 @@
 import type { ReceiptAnalysisResult } from "../../lib/types/receipt";
 import { useState, FormEvent, useEffect } from "react";
 import { NECESSITY_LEVELS, NECESSITY_LABELS, type NecessityLevel } from "../../lib/types/necessity";
+import { highestNecessity } from "../../lib/utils/necessity";
 import Button from "../ui-kit/Button";
 import SearchableSelect from "../ui-kit/SearchableSelect";
 import Dropdown from "../ui-kit/Dropdown";
@@ -872,6 +873,8 @@ const FinEditorForm = ({
           onConfirm={(items) => {
             if (lineItems.length && !window.confirm("替换现有明细及其优先级设置？")) return;
             setLineItems(items);
+            // The record uses the highest item priority. One essential item makes the record essential.
+            setNecessityLevel(highestNecessity(items.map((item) => item.necessityLevel)) ?? necessityLevel);
             setItemsChanged(true);
             onDirtyChange?.(true);
             // Auto-populate category and subcategory if suggested

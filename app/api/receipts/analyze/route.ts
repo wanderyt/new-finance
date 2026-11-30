@@ -70,12 +70,7 @@ Rules:
 - Suggest unexpected for explicit fines or penalties, including tax penalties.
 - Suggest unexpected for repairs only when the receipt indicates an unexpected breakdown, damage, or an emergency.
 - Routine maintenance and planned replacements do not imply unexpected spending. Default to essential when context is insufficient.
-- Purchase-tax and paid-tip items initially copy the fin record's current priority.
-- Tax does not automatically imply essential, and a tip does not automatically imply flexible.
-- For example, tax and tips on a personal_priority record initially use personal_priority.
-- For separate purchase-tax and paid-tip lines, return suggestedNecessityLevel as null to request the record's current priority as the initial value.
-- Receipt review saves each initial value as an explicit, independent item priority. Later edits to tax, tip, or record priority do not change the others.
-- Tax and tip lines on mixed-priority receipts use the same initial-value rule. Do not split these charges across priorities.
+- The app sets the priority of purchase-tax and paid-tip lines from the other items.
 - Classify standalone tax payments and tax-related services by their purpose and obligations.
 - When personal context is insufficient, suggest essential. Do not infer priority from price, brand, or merchant alone.
 - Return suggestedNecessityLevel for each item. Use null for purchase-tax and paid-tip lines and one of the four levels for other items.

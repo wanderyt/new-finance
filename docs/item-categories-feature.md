@@ -33,15 +33,15 @@ The rates themselves do not matter. Only the receipt's tax total and the taxable
 
 ### Tax lines are split when the user records them
 
-The editor stores one `税` item per category pair of the taxable goods. Each `税` item has an explicit category pair.
+The editor stores one `税` item per category pair and priority of the taxable goods. Each `税` item has an explicit category pair and copies the priority of its goods.
 The user sees the split before saving and can correct it. An explicit tax line stays whole in reports.
 
 1. The receipt analysis API splits the tax lines in `normalizeReceiptCategories`. The dialog and MCP callers receive split `税` items.
 2. The 重新分摊税额 button in both item dialogs merges all `税` items and splits the total again.
    It uses the current item categories, the current 计税 / 免税 choices, and the current tax total.
 3. The split uses `splitByWeight`, so the `税` items add up to the tax total in integer cents.
-4. If all taxable goods follow the record pair, one `税` item without a category stays. It then follows the record pair.
-5. The split copies the first tax line's notes, person, brand, and priority to each `税` item.
+4. If all taxable goods follow the record pair, the `税` items have no category. They then follow the record pair. Goods with one priority give one `税` item.
+5. The split copies the first tax line's notes, person, and brand to each `税` item. If no taxable goods exist, one `税` item keeps the first tax line's priority.
 
 The app does not split again on its own. After the user edits goods, the user presses 重新分摊税额.
 Reports do not split tax. A `税` item without a category follows the record pair, like any other item.

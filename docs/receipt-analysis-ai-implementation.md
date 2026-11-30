@@ -14,11 +14,11 @@ Routine maintenance does not imply Unexpected. Insufficient context still defaul
 Missing or invalid suggestions default to Essential.
 
 Tax and tips remain separate fin items.
-The server returns `suggestedNecessityLevel: null` for purchase-tax and paid-tip rows to request the record priority as an initial value.
-This also applies to tax and tip items on a mixed-priority receipt.
-Receipt review and MCP creation resolve that suggestion to the current record priority and save an explicit item priority.
+The AI returns `suggestedNecessityLevel: null` for purchase-tax and paid-tip rows.
+The tax split in `normalizeReceiptCategories` gives each `税` row the priority of its taxed goods. A mixed receipt gets one `税` row per priority.
+The same function gives the tip row the highest priority of the other items. Receipt review and MCP callers receive both levels.
+Receipt review also changes the record priority to the highest item priority on confirm. MCP callers do not change the record priority.
 Later changes to tax, tip, or record priority do not change the others.
-Tax and tips on a Personal priority record therefore initially use Personal priority.
 The prompt classifies standalone tax payments and services by their purpose and obligations, without a blanket Essential rule.
 Tax penalties still suggest Unexpected. Tips do not have a fixed Optional default.
 Separate `taxAmount` and `tipAmount` values produce single charge rows without duplicating recognized extracted rows.
