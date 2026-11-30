@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.25.0] - 2026-11-29
+
+### Changed
+- **Receipt Tax Priority**: Give each 税 line the priority of the goods that it taxes. A receipt with only 可选 goods now has 可选 tax. A mixed receipt splits the tax by priority and amount. The 重新分摊税额 button uses the same rule.
+- **Receipt Tip Priority**: Give a tip the highest priority of the other receipt items, instead of the record priority. MCP callers also receive this priority.
+- **Record Priority from Receipt**: When the user confirms receipt review, set the record priority to the highest item priority. One 必需 item makes the record 必需.
+
 ## [1.24.0] - 2026-11-27
 
 ### Added

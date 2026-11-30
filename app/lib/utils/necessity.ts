@@ -9,6 +9,11 @@ export function effectiveNecessity(item: NecessityFields, recordDefault: unknown
     : isNecessityLevel(recordDefault) ? recordDefault : "essential";
 }
 
+/** Returns the most important level in the list, in the order of NECESSITY_LEVELS, or undefined for no level. */
+export function highestNecessity(levels: Array<NecessityLevel | null | undefined>): NecessityLevel | undefined {
+  return NECESSITY_LEVELS.find((level) => levels.includes(level));
+}
+
 export function normalizeNecessityReason(value: unknown): string | null {
   return typeof value === "string" ? value.trim().slice(0, 300) || null : null;
 }

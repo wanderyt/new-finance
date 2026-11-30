@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allocateSpending, necessityPeriod } from "../app/lib/utils/spending-allocation";
-import { effectiveNecessity, validateNecessityRequest } from "../app/lib/utils/necessity";
+import { effectiveNecessity, highestNecessity, validateNecessityRequest } from "../app/lib/utils/necessity";
 import { normalizeReceiptNecessities } from "../app/lib/utils/receipt-necessity";
 
 const record = { finId: "record", type: "expense", originalAmountCents: 10000, amountCadCents: 10000,
@@ -115,4 +115,10 @@ test("report periods use UTC boundaries and reject malformed or future periods",
   assert.throws(() => necessityPeriod("month", "2026-13", now));
   assert.throws(() => necessityPeriod("month", "2026-12", now));
   assert.throws(() => necessityPeriod("year", "2027", now));
+});
+
+test("highestNecessity returns the most important level", () => {
+  assert.equal(highestNecessity(["flexible", null, "essential", "unexpected"]), "essential");
+  assert.equal(highestNecessity(["flexible", undefined, "personal_priority"]), "personal_priority");
+  assert.equal(highestNecessity([null, undefined]), undefined);
 });

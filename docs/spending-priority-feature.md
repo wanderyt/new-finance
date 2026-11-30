@@ -6,7 +6,7 @@ Status: Implemented on `codex/spending-priority`. The local database migration i
 
 Date: 2026-11-03.
 
-Last updated: 2026-11-07. Receipt tax and tips initially copy the record priority, then remain independent.
+Last updated: 2026-11-28. Receipt tax lines copy the priority of their taxed goods. The tip and the record use the highest item priority.
 
 Classify expenses as Essential, Personal priority, Optional, or Unexpected. Support record defaults, item overrides, receipt AI suggestions, and monthly or yearly reports.
 
@@ -23,8 +23,8 @@ Classify expenses as Essential, Personal priority, Optional, or Unexpected. Supp
 
 Apply these rules during receipt preclassification:
 
-1. Initialize purchase-tax items from the record priority. Classify standalone tax payments and services by their purpose and obligations.
-2. Initialize identified tips and gratuities from the record priority, then save them as independent item values.
+1. Split purchase tax by the priority of the taxed goods. Each `税` item copies the priority of its goods. Classify standalone tax payments and services by their purpose and obligations.
+2. Initialize identified tips and gratuities from the highest priority of the other items, then save them as independent item values.
 3. Assign explicit fines and penalties to Unexpected. Suggest Unexpected for repairs only when the receipt shows unplanned damage or a breakdown.
 4. Use the receipt AI's suggested priority for other items.
 5. Use the record default for other items without an explicit priority.
@@ -34,13 +34,16 @@ Necessary medicine usually suggests Essential. Aesthetic care usually suggests P
 
 Unexpected identifies costs the user wants to track as unplanned. Routine maintenance follows the normal priority rules.
 
-Personal context can change item suggestions. Tax and tip charges use the record priority as their initial value.
-Purchase tax and tips initially copy the record priority, including on mixed-priority receipts. Do not split these charges across priorities.
-For example, tax and tips on a Personal priority record initially use Personal priority.
-Save each charge priority explicitly. Later changes to tax, tip, or record priority do not change the others.
+Personal context can change item suggestions. The receipt AI returns a null priority for tax and tip lines. The app sets them from the other items.
+Purchase tax splits across priorities, like it splits across categories. On a receipt with only Optional goods, the tax is Optional.
+On a mixed receipt, $10 of Essential goods and $30 of Optional goods split a $5.20 tax into $1.30 Essential and $3.90 Optional. Exempt goods take no share.
+The tip uses the highest priority of the other items, in the order Essential, Personal priority, Optional, Unexpected.
+When the user confirms receipt review, the record priority changes to the highest item priority. One Essential item makes the record Essential.
+Receipt review saves each charge priority explicitly. Later changes to tax, tip, or record priority do not change the others.
+The 重新分摊税额 button splits the tax again by the current item priorities. Goods with a null priority give a `税` item with a null priority, so that tax also inherits the record priority.
 
 Store tax and tip amounts as separate fin items with explicit priorities.
-A null tax or tip suggestion requests the current record priority as its initial value, rather than persistent inheritance.
+Before the 2026-11-28 change, tax and tips copied the record priority. Most new records use Essential, so tax on an Optional receipt became Essential.
 Do not add an item-kind field.
 
 Users can correct any item's priority before saving or during later edits. Reports use saved priorities without interpreting item names again.
@@ -175,7 +178,7 @@ Completion condition: existing data remains intact, defaults resolve correctly, 
 1. Extend create, update, detail, list, item, and receipt-analysis response types.
 2. Add record `necessityLevel` and item `necessityLevel` and `necessityReason` fields.
 3. Validate enum values, null semantics, reason length, and integer item amounts.
-4. Persist explicit tax and tip priorities initialized from the record. Preserve later manual corrections.
+4. Persist explicit tax and tip priorities. Tax copies its taxed goods, and the tip uses the highest item priority. Preserve later manual corrections.
 5. Preserve the record default when an update omits `necessityLevel`.
 6. Interpret an explicit null item priority as Use record default.
 7. Preserve items when an update omits `lineItems`. Delete them only when the update explicitly supplies an empty array.

@@ -116,3 +116,36 @@ test("splitTaxLines splits the tax total by the categories of the taxable goods"
     [["牛奶", 709, null], ["税", 500, null], ["鸡蛋", 1899, "生活"]]);
   assert.equal(splitTaxLines(items.slice(0, 3), recordPair).length, 3);
 });
+
+test("tax lines copy the priority of their taxed goods", () => {
+  const recordPair = { category: "生活", subcategory: "生活用品" };
+  // All goods are flexible, so the one tax line is flexible too.
+  const flexible = splitTaxLines<LineItem>([
+    { name: "零食", originalAmountCents: 1000, necessityLevel: "flexible" },
+    { name: "玩具", originalAmountCents: 3000, necessityLevel: "flexible" },
+    { name: "税", originalAmountCents: 520, taxStatus: "tax", necessityLevel: "essential" },
+  ], recordPair);
+  assert.deepEqual(flexible.filter((item) => item.taxStatus === "tax").map((item) => [item.originalAmountCents, item.category ?? null, item.necessityLevel]),
+    [[520, null, "flexible"]]);
+
+  // Mixed priorities split the tax by amount. Exempt goods do not take a share.
+  const mixed = splitTaxLines<LineItem>([
+    { name: "纸巾", originalAmountCents: 1000, necessityLevel: "essential" },
+    { name: "零食", originalAmountCents: 3000, necessityLevel: "flexible" },
+    { name: "鸡蛋", originalAmountCents: 9000, necessityLevel: "essential", taxStatus: "exempt" },
+    { name: "税", originalAmountCents: 520, taxStatus: "tax" },
+  ], recordPair);
+  assert.deepEqual(mixed.filter((item) => item.taxStatus === "tax").map((item) => [item.originalAmountCents, item.category ?? null, item.necessityLevel]),
+    [[130, null, "essential"], [390, null, "flexible"]]);
+  assert.deepEqual(splitTaxLines(mixed, recordPair), mixed);
+
+  // The receipt AI returns null for tax and tip. Tax gets the priority of its goods, and the tip the highest item priority.
+  const receipt = normalizeReceiptCategories([
+    { name: "零食", amount: 3000, quantity: 1, taxStatus: "taxable", suggestedNecessityLevel: "flexible" },
+    { name: "税", amount: 390, quantity: 1, taxStatus: "tax", suggestedNecessityLevel: null },
+    { name: "牛奶", amount: 600, quantity: 1, taxStatus: "exempt", suggestedNecessityLevel: "essential" },
+    { name: "小费", amount: 500, quantity: 1, taxStatus: "exempt", suggestedNecessityLevel: null },
+  ], [], recordPair);
+  assert.deepEqual(receipt.lineItems.map((item) => [item.name, item.suggestedNecessityLevel]),
+    [["零食", "flexible"], ["税", "flexible"], ["牛奶", "essential"], ["小费", "essential"]]);
+});
