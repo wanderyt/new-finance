@@ -39,8 +39,13 @@ Purchase tax splits across priorities, like it splits across categories. On a re
 On a mixed receipt, $10 of Essential goods and $30 of Optional goods split a $5.20 tax into $1.30 Essential and $3.90 Optional. Exempt goods take no share.
 The tip uses the highest priority of the other items, in the order Essential, Personal priority, Optional, Unexpected.
 When the user confirms receipt review, the record priority changes to the highest item priority. One Essential item makes the record Essential.
-Receipt review saves each charge priority explicitly. Later changes to tax, tip, or record priority do not change the others.
-The 重新分摊税额 button splits the tax again by the current item priorities. Goods with a null priority give a `税` item with a null priority, so that tax also inherits the record priority.
+Receipt review saves each charge priority explicitly. Users can edit these priorities independently.
+When the user presses 重新分摊税额, the editor applies the highest effective priority to expenses with the same category and subcategory.
+It uses the record category and priority for items that inherit those values.
+Exempt goods participate in priority alignment. Tax lines, recognized tips, and invalid or uncategorized rows do not participate.
+If an item's effective priority changes, the editor clears the reason for its previous priority.
+The editor then splits the tax total across the taxable goods using the aligned priorities.
+If every taxable good in a tax share inherits its priority, that share also inherits the record priority.
 
 Store tax and tip amounts as separate fin items with explicit priorities.
 Before the 2026-11-28 change, tax and tips copied the record priority. Most new records use Essential, so tax on an Optional receipt became Essential.
@@ -65,6 +70,9 @@ The item panel uses the shared dropdown beside brand, without labels or explanat
 The item dropdown shows only the four levels. Items without an override display their inherited effective level.
 Selecting a level saves an explicit override. Product name, amount, and member share the first row.
 Product suggestions span that row while the name input keeps its original width.
+
+The 批量设置明细 controls can assign an explicit priority to all items in either dialog.
+The editor clears reasons only for items whose effective priority changes.
 
 ### Editable necessity reason
 

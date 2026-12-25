@@ -47,6 +47,19 @@ The prompt also describes each child with a category: the name, the gender, and 
 Receipt review sets the person Robin on 骐骐 items and Luna on 慢慢 items.
 See [Item Categories](./item-categories-feature.md) for the complete rules.
 
+### Receipt analysis diagnostics
+
+`POST /api/receipts/analyze` returns `success: false`, an `error` message, and a `diagnostic` object for Gemini extraction failures.
+The diagnostic identifies the `stage`, `model`, and `code`. It includes the provider HTTP status, block reason, or finish reason when available.
+The messages distinguish missing credentials, provider errors, blocked or truncated output, empty output, malformed JSON, and invalid receipt fields.
+The route returns HTTP 400 if extraction yields no items or separate charges.
+Other Gemini extraction failures return HTTP 500.
+The response includes only curated messages and diagnostic fields. The editor displays the error message.
+
+If Gemini fails to standardize names, the response still includes the extracted items and a `warnings` array.
+Each warning includes its message and a diagnostic with the `name_standardization` stage.
+Receipt review displays the warning and uses the extracted names.
+
 
 ## Executive Summary
 

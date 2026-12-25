@@ -43,12 +43,25 @@ See [Spending Priority](./spending-priority-feature.md) for details.
 Each line item has a row with category, subcategory, and tax status dropdowns. The row is above the priority row.
 The dropdowns always show the final pair. An item without its own pair, tax lines included, shows the record pair.
 The editor has no "跟随账单" option. Selecting the record pair stores null, so the item keeps following later record changes.
-A category change to another category clears the item subcategory. The tax status controls show only for expenses.
+Changing the item category clears the item subcategory and selects the person for the new category.
+The editor selects Robin for 骐骐, Luna for 慢慢, and Family for other categories.
+The tax status controls show only for expenses.
 Goods show a 计税 / 免税 dropdown. An item named `税` is a tax line and shows a `税` badge in place of the dropdown.
 Both item dialogs show a 重新分摊税额 button when the items contain a tax line.
-The button splits the tax total again from the current item categories and 计税 / 免税 choices.
+The button aligns the priority of expenses with the same category and subcategory.
+It then splits the tax total from the current item categories and 计税 / 免税 choices.
 Receipt review prefills item pairs and tax status from the AI result.
+It shows a warning if Gemini could not standardize item names.
 See [Item Categories](./item-categories-feature.md) for details.
+
+### Bulk item settings
+
+Open 批量设置明细 above the items in manual editing or receipt review.
+Select a category and an optional subcategory, a spending priority, or both.
+Press 应用到全部明细 to apply the selection to every item in the dialog.
+Leave a field group unselected to preserve the existing values for that group.
+The dialog updates its draft. Review the rows and confirm to keep the changes.
+The bulk controls assign item values. The record form keeps its existing defaults and receipt confirmation rules.
 
 
 > **Status**: Ready for Implementation

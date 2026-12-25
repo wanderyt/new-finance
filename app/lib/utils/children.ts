@@ -15,6 +15,10 @@ export function childPersonId(category: string | null | undefined, persons: Arra
   return child && persons.find((person) => person.name === child.personName)?.personId;
 }
 
+export function personIdForItemCategory(category: string, persons: Array<{ personId: number; name: string }>) {
+  return childPersonId(category, persons) ?? persons.find((person) => person.name === "Family")?.personId;
+}
+
 /** Tells the receipt model who each child category is for. Lists only the children that the user has pairs for. */
 export function buildChildrenPrompt(pairs: CategoryPair[]): string {
   const children = CHILDREN.filter((child) => pairs.some((pair) => pair.category === child.category));

@@ -20,6 +20,18 @@ export interface AnalyzedLineItem {
   suggestedSubcategory?: string | null;
 }
 
+export interface ReceiptAnalysisDiagnostic {
+  stage: "extraction" | "name_standardization";
+  model: string;
+  code: "missing_api_key" | "provider_error" | "request_aborted" | "response_blocked"
+    | "output_truncated" | "generation_stopped" | "empty_output" | "invalid_json"
+    | "invalid_data" | "no_items";
+  upstreamStatus?: number;
+  upstreamReason?: string;
+  blockReason?: string;
+  finishReason?: string;
+}
+
 export interface ReceiptAnalysisResult {
   lineItems: AnalyzedLineItem[];
   totalAmount: number;
@@ -32,4 +44,5 @@ export interface ReceiptAnalysisResult {
   date?: string;
   suggestedCategory?: string;
   suggestedSubcategory?: string;
+  warnings?: Array<{ message: string; diagnostic: ReceiptAnalysisDiagnostic }>;
 }

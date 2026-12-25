@@ -1,11 +1,12 @@
 import { normalizeReceiptNecessities } from "../../../lib/utils/receipt-necessity";
 import { normalizeReceiptCategories, type CategoryPair } from "../../../lib/utils/receipt-categories";
 import { buildChildrenPrompt } from "../../../lib/utils/children";
+import type { AnalyzedLineItem, ReceiptAnalysisResult } from "../../../lib/types/receipt";
+import { generateGeminiJson, ReceiptAiError } from "./gemini";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/app/lib/db/drizzle";
 import { categories } from "@/app/lib/db/schema";
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import {
   withAuth,
@@ -331,14 +332,12 @@ ${pairs.map((pair) => `${pair.category}/${pair.subcategory}`).join("\n")}
 ${buildChildrenPrompt(pairs)}`;
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 async function analyzeReceiptWithGemini(base64Image: string, mimeType: string, categoryPairs: CategoryPair[]) {
-  if (!genAI) {
-    throw new Error("Gemini API key not configured");
-  }
-
-  const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
-
-  const result = await model.generateContent([
+  const receipt = await generateGeminiJson(genAI, "extraction", [
     RECEIPT_ANALYSIS_PROMPT + buildCategoryPrompt(categoryPairs),
     {
       inlineData: {
@@ -348,22 +347,27 @@ async function analyzeReceiptWithGemini(base64Image: string, mimeType: string, c
     },
   ]);
 
-  const response = await result.response;
-  const text = response.text();
-
-  // Extract JSON from response (Gemini might wrap it in markdown)
-  const jsonMatch =
-    text.match(/```json\n?([\s\S]*?)\n?```/) || text.match(/\{[\s\S]*\}/);
-  const jsonStr = jsonMatch ? jsonMatch[1] || jsonMatch[0] : text;
-
-  return JSON.parse(jsonStr);
-}
-
-interface StandardizationResult {
-  index: number;
-  standardizedName: string;
-  originalName: string;
-  confidence: "high" | "medium" | "low";
+  if (!isObject(receipt) || !Array.isArray(receipt.lineItems)) {
+    throw new ReceiptAiError("extraction", "invalid_data", "Gemini did not return a lineItems array.");
+  }
+  if (!Number.isSafeInteger(receipt.totalAmount)) {
+    throw new ReceiptAiError("extraction", "invalid_data", "Gemini did not return a valid totalAmount in cents.");
+  }
+  const invalidField = ["merchant", "merchantType", "city", "date", "detectedCurrency"].find(
+    (field) => receipt[field] != null && typeof receipt[field] !== "string"
+  );
+  if (invalidField) {
+    throw new ReceiptAiError("extraction", "invalid_data", `Gemini returned an invalid ${invalidField} field.`);
+  }
+  const invalidItem = receipt.lineItems.findIndex((item: unknown) =>
+    !isObject(item) || typeof item.name !== "string" || !item.name.trim() || !Number.isSafeInteger(item.amount) ||
+    ["unit", "brandName"].some((field) => item[field] != null && typeof item[field] !== "string")
+  );
+  if (invalidItem !== -1) {
+    throw new ReceiptAiError("extraction", "invalid_data",
+      `Gemini returned invalid fields for line item ${invalidItem + 1}. Check its name, amount in cents, unit, and brand.`);
+  }
+  return receipt as unknown as ReceiptAnalysisResult;
 }
 
 /**
@@ -371,7 +375,7 @@ interface StandardizationResult {
  * Returns the adult clothing pairs. The AI gives items for a child their own child pair (see buildChildrenPrompt).
  */
 function determineCategoryFromClothingItems(
-  items: { name: string; [key: string]: unknown }[]
+  items: AnalyzedLineItem[]
 ): { category: string; subcategory: string } | null {
   if (!items || items.length === 0) {
     return null;
@@ -533,84 +537,46 @@ function determineCategory(
 }
 
 async function standardizeItemNames(
-  items: { name: string; amount: number; quantity?: number; unit?: string }[],
+  items: AnalyzedLineItem[],
   merchantType?: string
-): Promise<
-  {
-    name: string;
-    amount: number;
-    quantity?: number;
-    unit?: string;
-    notes?: string;
-  }[]
-> {
-  // Guard: Check API key
-  if (!genAI) {
-    console.warn("Gemini API not configured, skipping standardization");
-    return items;
-  }
-
-  // Guard: Check items exist
-  if (!items || items.length === 0) {
-    return items;
-  }
-
-  try {
-    // Use gemini-2.5-flash-lite for text-only standardization (separate rate limit from vision model)
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash-lite",
-      generationConfig: {
-        temperature: 0.3,
-        maxOutputTokens: 2048, // Increased for larger receipts
-        responseMimeType: "application/json",
-      },
-    });
-
-    const prompt = `${buildStandardizationPrompt(merchantType || "supermarket")}
+): Promise<AnalyzedLineItem[]> {
+  const prompt = `${buildStandardizationPrompt(merchantType || "supermarket")}
 
 Input:
 ${JSON.stringify({
   items: items.map((item, index) => ({ index, name: item.name })),
 })}`;
 
-    const result = await model.generateContent(prompt);
-    const response = result.response;
-
-    const text = response.text();
-
-    // Since we specified responseMimeType: "application/json",
-    // Gemini should return pure JSON without markdown wrapping
-    const parsed = JSON.parse(text) as { items: StandardizationResult[] };
-
-    // Merge standardized names back with original items
-    return items.map((item, index) => {
-      const standardized = parsed.items?.find((s) => s.index === index);
-      if (standardized?.standardizedName) {
-        return {
-          ...item,
-          name: standardized.standardizedName,
-          notes: (item as { notes?: string }).notes || item.name, // Preserve generated tax and tip notes.
-        };
-      }
-      return item; // Fallback to original
-    });
-  } catch (error) {
-    console.error("Item standardization failed:", error);
-    return items; // Fallback: return original items unchanged
+  const parsed = await generateGeminiJson(genAI, "name_standardization", prompt);
+  if (!isObject(parsed) || !Array.isArray(parsed.items) || !parsed.items.length) {
+    throw new ReceiptAiError("name_standardization", "invalid_data", "Gemini returned no standardized names.");
   }
+  const names = new Map<number, string>();
+  for (const entry of parsed.items) {
+    if (!isObject(entry) || typeof entry.index !== "number" || !Number.isInteger(entry.index) ||
+      entry.index < 0 || entry.index >= items.length || typeof entry.standardizedName !== "string" ||
+      !entry.standardizedName.trim()) {
+      throw new ReceiptAiError("name_standardization", "invalid_data", "Gemini returned an invalid item index or name.");
+    }
+    names.set(entry.index, entry.standardizedName);
+  }
+  return items.map((item, index) => {
+    const name = names.get(index);
+    return name ? { ...item, name, notes: item.notes || item.name } : item;
+  });
 }
 
 export const POST = withAuth(async (request, user) => {
   try {
     const formData = await request.formData();
-    const file = formData.get("receipt") as File;
+    const file = formData.get("receipt");
 
     if (!file) {
       return badRequestResponse("No receipt file provided");
     }
 
     // Validate file type
-    if (!file.type.startsWith("image/")) {
+    if (!(file instanceof File) || !file.type.startsWith("image/")) {
       return badRequestResponse("File must be an image");
     }
 
@@ -630,33 +596,25 @@ export const POST = withAuth(async (request, user) => {
     // Fallback to OpenAI if needed:
     // const receiptData = await analyzeReceiptWithOpenAI(base64Image, file.type);
 
-    receiptData.lineItems = normalizeReceiptNecessities(receiptData);
+    let lineItems = normalizeReceiptNecessities(receiptData);
+    if (lineItems.length === 0) {
+      throw new ReceiptAiError("extraction", "no_items", "Gemini found no line items. Try a clearer image.");
+    }
 
-    // Map unitPrice to unitPriceCents and standardize item names
-    if (receiptData.lineItems && receiptData.lineItems.length > 0) {
-      // Map unitPrice to unitPriceCents before standardization
-      // If unitPrice is not provided, calculate it as amount / quantity
-      const itemsWithUnitPrice = receiptData.lineItems.map((item: {
-        name: string;
-        amount: number;
-        quantity?: number;
-        unit?: string;
-        unitPrice?: number;
-      }) => {
-        let unitPriceCents = item.unitPrice;
+    lineItems = lineItems.map((item) => ({
+      ...item,
+      unitPriceCents: item.unitPrice || (item.quantity && item.quantity > 0
+        ? Math.round(item.amount / item.quantity) : undefined),
+    }));
 
-        // If unitPrice not provided but quantity is available, calculate it
-        if (!unitPriceCents && item.quantity && item.quantity > 0) {
-          unitPriceCents = Math.round(item.amount / item.quantity);
-        }
-
-        return {
-          ...item,
-          unitPriceCents: unitPriceCents || null,
-        };
-      });
-
-      receiptData.lineItems = await standardizeItemNames(itemsWithUnitPrice, receiptData.merchantType);
+    let warnings: ReceiptAnalysisResult["warnings"];
+    try {
+      lineItems = await standardizeItemNames(lineItems, receiptData.merchantType);
+    } catch (error) {
+      const issue = error instanceof ReceiptAiError ? error
+        : new ReceiptAiError("name_standardization", "invalid_data", "The server could not apply the standardized names.");
+      console.warn(issue.message, issue.diagnostic);
+      warnings = [{ message: `${issue.message} The review uses the extracted names.`, diagnostic: issue.diagnostic }];
     }
 
     // Auto-populate line-item defaults:
@@ -664,14 +622,7 @@ export const POST = withAuth(async (request, user) => {
     //  - unitPriceCents falls back to the line amount when empty (notably the 税 tax line)
     //  - unit falls back to "pcs" when empty
     const merchantName = receiptData.merchant?.trim();
-    receiptData.lineItems = (
-      receiptData.lineItems as Array<{
-        amount: number;
-        unit?: string | null;
-        unitPriceCents?: number | null;
-        brandName?: string | null;
-      }>
-    ).map((item) => ({
+    lineItems = lineItems.map((item) => ({
       ...item,
       brandName: item.brandName?.trim() || merchantName || null,
       unitPriceCents: item.unitPriceCents || item.amount,
@@ -687,13 +638,6 @@ export const POST = withAuth(async (request, user) => {
       }
     }
 
-    // Validate response
-    if (!receiptData.lineItems || receiptData.lineItems.length === 0) {
-      return badRequestResponse(
-        "No items found on receipt. Please try a clearer image."
-      );
-    }
-
     // Automatically determine category and subcategory
     let { category, subcategory } = determineCategory(
       receiptData.merchantType,
@@ -701,10 +645,8 @@ export const POST = withAuth(async (request, user) => {
     );
 
     // For clothing stores, analyze items to determine category
-    if (receiptData.merchantType === "clothing_store" && receiptData.lineItems) {
-      const clothingCategory = determineCategoryFromClothingItems(
-        receiptData.lineItems
-      );
+    if (receiptData.merchantType === "clothing_store") {
+      const clothingCategory = determineCategoryFromClothingItems(lineItems);
       if (clothingCategory) {
         category = clothingCategory.category;
         subcategory = clothingCategory.subcategory;
@@ -712,40 +654,25 @@ export const POST = withAuth(async (request, user) => {
     }
 
     // Restaurant meals keep one record category, so their items follow the record.
-    const categorized = normalizeReceiptCategories(receiptData.lineItems,
+    const categorized = normalizeReceiptCategories(lineItems,
       receiptData.merchantType === "restaurant" ? [] : categoryPairs, { category, subcategory });
 
     return NextResponse.json({
       success: true,
       ...receiptData,
       ...categorized,
+      warnings,
     });
   } catch (error) {
-    console.error("Failed to analyze receipt:", error);
-
-    // Handle Gemini specific errors
-    if (error instanceof Error) {
-      if (error.message.includes("API key not configured")) {
-        return serverErrorResponse(
-          "Gemini API key not configured. Please check your environment variables."
-        );
-      }
-      // Handle other Gemini errors
-      if (error.message.includes("quota")) {
-        return serverErrorResponse(
-          "API quota exceeded. Please try again later."
-        );
-      }
-    }
-
-    // Handle OpenAI specific errors (for fallback)
-    if (error instanceof OpenAI.APIError) {
-      console.error("OpenAI API error:", error.status, error.message);
-      return serverErrorResponse(
-        "Failed to analyze receipt. Please try again."
+    if (error instanceof ReceiptAiError) {
+      console.error(error.message, error.diagnostic);
+      return NextResponse.json(
+        { success: false, error: error.message, diagnostic: error.diagnostic },
+        { status: error.diagnostic.code === "no_items" ? 400 : 500 },
       );
     }
 
-    return serverErrorResponse("Failed to analyze receipt");
+    console.error("The server could not process the receipt.", error);
+    return serverErrorResponse("The server could not process the receipt. Check the server logs for details.");
   }
 });

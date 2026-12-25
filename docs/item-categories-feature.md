@@ -38,6 +38,7 @@ The user sees the split before saving and can correct it. An explicit tax line s
 
 1. The receipt analysis API splits the tax lines in `normalizeReceiptCategories`. The dialog and MCP callers receive split `税` items.
 2. The 重新分摊税额 button in both item dialogs merges all `税` items and splits the total again.
+   It first aligns the priority of expenses with the same effective category pair.
    It uses the current item categories, the current 计税 / 免税 choices, and the current tax total.
 3. The split uses `splitByWeight`, so the `税` items add up to the tax total in integer cents.
 4. If all taxable goods follow the record pair, the `税` items have no category. They then follow the record pair. Goods with one priority give one `税` item.
@@ -61,6 +62,13 @@ A tax line always has the name `税`. Users do not select a tax status for it.
 2. An item without its own pair, tax lines included, shows the record pair. A change to the record pair updates the display.
 3. Selecting the record pair stores null. The item then keeps following later record changes.
 4. Selecting another category stores that category without a subcategory. The user then selects the subcategory.
+5. Changing an item's category selects Robin for 骐骐, Luna for 慢慢, and Family for other categories.
+   If the child is unavailable, the editor selects Family. If Family is also unavailable, the editor keeps the current person.
+   Users can change the person after changing the category. A subcategory change preserves the selected person.
+
+The 批量设置明细 controls can assign one category and subcategory to all rows in either item dialog.
+The rows inherit when the selected pair matches the record pair.
+The editor selects a person only for rows whose category changes.
 
 The report-time tax split was removed. It made the editor show a pair that the report did not use.
 The local data had no record where a `税` item without a category had taxable goods in different pairs.
@@ -97,7 +105,7 @@ The local data had no record where a `税` item without a category had taxable g
 | `app/components/dashboard/ResplitTaxButton.tsx` | The 重新分摊税额 button. |
 | `app/api/fin/necessity/route.ts` | Report with level-independent `categories` totals. |
 | `app/lib/utils/receipt-categories.ts` | `normalizeReceiptCategories` for AI suggestions. |
-| `app/lib/utils/children.ts` | The child list, `isChild`, `childPersonId`, and the children prompt. Pocket money also uses `isChild`. |
+| `app/lib/utils/children.ts` | The child list, item person lookup, and children prompt. Pocket money also uses `isChild`. |
 | `app/components/dashboard/LineItemEditor.tsx` | Item category, subcategory, and tax status dropdowns. |
 | `app/components/dashboard/charts/CategoryAnalysisView.tsx` | Category charts from the server report. |
 
@@ -130,8 +138,7 @@ Requests with `details=1` do not build `categories`, because the detail list doe
    - Example: the user moves a good to another category. A `税` item without a category stays on the record pair.
 5. The category view sends one request for the summary and one for the selected details. Each request scans the whole period.
 6. The split assumes one tax rate for all taxable items on a receipt. Mixed rates misplace part of the tax between categories. The tax total stays correct.
-7. The child list is fixed in `children.ts`. A new child needs a code change, a category, and a person with the same name.
-8. The person follows the child pair only when receipt review opens. A later category change in the editor does not change the person.
    - Example: in Ontario, diapers and children's clothing pay 5% and most goods pay 13%. In the US, grocery and clothing rates differ by state.
    - A per-item tax rate field was rejected for now. Users cannot fill it without AI. In the local data, at most 8 of 403 taxed receipts contain possible 5% items.
    - Workaround: edit the amounts of the `税` items by hand. Do not press 重新分摊税额 afterward.
+7. The child list is fixed in `children.ts`. A new child needs a code change, a category, and a person with the same name.
