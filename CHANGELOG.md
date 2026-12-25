@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.26.0] - 2026-12-24
+
+### Added
+- **Bulk Item Settings**: Apply one category and subcategory, one spending priority, or both to all items in manual editing or receipt review.
+- **Receipt Diagnostics**: Report the Gemini stage, model, and cause when extraction fails. Show a warning and keep the extracted names when name standardization fails.
+
+### Changed
+- **Tax Reallocation**: Apply the highest priority within each category and subcategory before 重新分摊税额 splits the tax total.
+- **Item Person**: Select Robin for 骐骐, Luna for 慢慢, or Family for other categories when the user changes an item's category.
+
 ## [1.25.0] - 2026-11-29
 
 ### Changed

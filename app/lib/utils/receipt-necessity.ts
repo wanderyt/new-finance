@@ -1,9 +1,8 @@
 import type { AnalyzedLineItem, ReceiptAnalysisResult } from "../types/receipt";
 import { isNecessityLevel, normalizeNecessityReason } from "./necessity";
-import { TAX_ITEM_NAME } from "../types/tax";
+import { isTipItem, TAX_ITEM_NAME } from "../types/tax";
 
 const taxLabel = /^(?:(?:sales\s+)?tax|(?:hst|gst|pst|qst)(?:\s*[+/&]\s*(?:hst|gst|pst|qst))*|税|税费)(?:\s*\([^)]*\)|\s+\d+(?:\.\d+)?\s*%)?$/i;
-const tipLabel = /^(?:tip|tips|gratuity|gratuities|小费)(?:\s*\(\d+(?:\.\d+)?%\))?$/i;
 const fineLabel = /^(?:(?:parking|traffic|speeding|tax|late payment)\s+)?(?:fine|fines|penalty|penalties)$|^(?:停车|交通|超速)?罚款$|^滞纳金$/i;
 
 export function normalizeReceiptNecessities(receipt: ReceiptAnalysisResult): AnalyzedLineItem[] {
@@ -12,10 +11,10 @@ export function normalizeReceiptNecessities(receipt: ReceiptAnalysisResult): Ana
   // When the receipt marks some lines as taxed, the unmarked lines are exempt even if the AI returned null.
   const marked = (receipt.lineItems || []).some((item) => item.taxable === true);
   const items = (receipt.lineItems || []).filter((item) =>
-    !(separateTax && taxLabel.test(item.name.trim())) && !(separateTip && tipLabel.test(item.name.trim()))
+    !(separateTax && taxLabel.test(item.name.trim())) && !(separateTip && isTipItem(item.name))
   ).map(({ taxable, ...item }): AnalyzedLineItem => {
     const tax = taxLabel.test(item.name.trim());
-    const tip = tipLabel.test(item.name.trim());
+    const tip = isTipItem(item.name);
     const fine = fineLabel.test(item.name.trim());
     const suggestedNecessityLevel = tax || tip ? null
       : fine ? "unexpected" : isNecessityLevel(item.suggestedNecessityLevel) ? item.suggestedNecessityLevel : "essential";

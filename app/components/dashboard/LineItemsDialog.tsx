@@ -4,6 +4,7 @@ import type { NecessityLevel } from "../../lib/types/necessity";
 import { useState } from "react";
 import Dialog from "../ui-kit/Dialog";
 import Button from "../ui-kit/Button";
+import BulkItemSettings from "./BulkItemSettings";
 import LineItemEditor, { type ItemCategoryOptions, type LineItem } from "./LineItemEditor";
 import ResplitTaxButton from "./ResplitTaxButton";
 
@@ -73,6 +74,16 @@ const LineItemsDialog = ({
   return (
     <Dialog isOpen={isOpen} onClose={onCancel}>
       <div className="space-y-3">
+        <BulkItemSettings
+          items={lineItems}
+          persons={persons}
+          categoryPairs={categoryPairs}
+          recordCategory={recordCategory}
+          recordSubcategory={recordSubcategory}
+          defaultNecessityLevel={defaultNecessityLevel}
+          showNecessity={showNecessity}
+          onApply={setLineItems}
+        />
         {/* Line Items */}
         <div className="space-y-2">
           {lineItems.map((item, index) => (
@@ -103,7 +114,7 @@ const LineItemsDialog = ({
             + Add Line Item
           </button>
           {showNecessity && <ResplitTaxButton items={lineItems} onSplit={setLineItems}
-            record={{ category: recordCategory, subcategory: recordSubcategory }} />}
+            record={{ category: recordCategory, subcategory: recordSubcategory, necessityLevel: defaultNecessityLevel }} />}
         </div>
 
         {/* Total */}

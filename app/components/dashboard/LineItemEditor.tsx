@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useId, type RefObject } from "react";
 import { NECESSITY_LEVELS, NECESSITY_LABELS, type NecessityFields, type NecessityLevel } from "../../lib/types/necessity";
 import { GOODS_TAX_STATUSES, TAX_STATUS_LABELS, taxStatusForName, type TaxStatus } from "../../lib/types/tax";
 import type { CategoryPair } from "../../lib/utils/receipt-categories";
+import { itemCategoryFields } from "../../lib/utils/item-classification";
 import Input from "../ui-kit/Input";
 import Dropdown from "../ui-kit/Dropdown";
 import SearchableSelect from "../ui-kit/SearchableSelect";
@@ -235,8 +236,11 @@ const LineItemEditor = ({
   const subcategoryOptions = optionsOf(categoryPairs.filter((pair) => pair.category === category)
     .map((pair) => pair.subcategory), subcategory);
   const setPair = (next: string, nextSubcategory: string | null) => {
-    const follows = next === recordCategory && (nextSubcategory === null || nextSubcategory === recordSubcategory);
-    onChange(index, { ...item, ...(follows ? { category: null, subcategory: null } : { category: next, subcategory: nextSubcategory }) });
+    const selected = {
+      category: next,
+      subcategory: nextSubcategory ?? (next === recordCategory ? recordSubcategory || null : null),
+    };
+    onChange(index, { ...item, ...itemCategoryFields(item, selected, { category: recordCategory, subcategory: recordSubcategory }, persons) });
   };
 
   const personOptions = persons.map((p) => ({

@@ -5,6 +5,7 @@ import type { NecessityLevel } from "../../lib/types/necessity";
 import { useState } from "react";
 import Dialog from "../ui-kit/Dialog";
 import Button from "../ui-kit/Button";
+import BulkItemSettings from "./BulkItemSettings";
 import LineItemEditor, { type ItemCategoryOptions, type LineItem } from "./LineItemEditor";
 import ResplitTaxButton from "./ResplitTaxButton";
 import { childPersonId } from "../../lib/utils/children";
@@ -102,6 +103,11 @@ const ReceiptAnalysisDialog = ({
   return (
     <Dialog isOpen={isOpen} onClose={onCancel} title="Receipt Analysis Results">
       <div className="space-y-4">
+        {result.warnings?.map(({ message }) => (
+          <p key={message} role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+            {message}
+          </p>
+        ))}
         {/* Analysis Summary */}
         <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
           <h3 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
@@ -160,6 +166,16 @@ const ReceiptAnalysisDialog = ({
           </div>
         )}
 
+        <BulkItemSettings
+          items={lineItems}
+          persons={persons}
+          categoryPairs={categoryPairs}
+          recordCategory={recordCategory}
+          recordSubcategory={recordSubcategory}
+          defaultNecessityLevel={defaultNecessityLevel}
+          showNecessity={showNecessity}
+          onApply={setLineItems}
+        />
         {/* Line Items */}
         <div className="space-y-3 max-h-96 overflow-y-auto">
           {lineItems.map((item, index) => (
@@ -190,7 +206,7 @@ const ReceiptAnalysisDialog = ({
             + Add Line Item
           </button>
           {showNecessity && <ResplitTaxButton items={lineItems} onSplit={setLineItems}
-            record={{ category: recordCategory, subcategory: recordSubcategory }} />}
+            record={{ category: recordCategory, subcategory: recordSubcategory, necessityLevel: defaultNecessityLevel }} />}
         </div>
 
         {/* Action Buttons */}

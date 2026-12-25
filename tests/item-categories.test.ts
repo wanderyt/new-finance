@@ -5,7 +5,8 @@ import { normalizeReceiptNecessities } from "../app/lib/utils/receipt-necessity"
 import { normalizeReceiptCategories } from "../app/lib/utils/receipt-categories";
 import { toFinItemRows, validateItemClassification } from "../app/lib/utils/fin-items";
 import { taxStatusForName } from "../app/lib/types/tax";
-import { splitTaxLines } from "../app/lib/utils/tax-split";
+import { resplitTaxLines, splitTaxLines } from "../app/lib/utils/tax-split";
+import { applyItemClassification } from "../app/lib/utils/item-classification";
 import type { LineItem } from "../app/components/dashboard/LineItemEditor";
 
 const record = { finId: "walmart", type: "expense", necessityLevel: "essential", originalAmountCents: 15390,
@@ -148,4 +149,56 @@ test("tax lines copy the priority of their taxed goods", () => {
   ], [], recordPair);
   assert.deepEqual(receipt.lineItems.map((item) => [item.name, item.suggestedNecessityLevel]),
     [["零食", "flexible"], ["税", "flexible"], ["牛奶", "essential"], ["小费", "essential"]]);
+});
+
+test("manual tax reallocation aligns priorities within each effective category pair", () => {
+  const record = { category: "生活", subcategory: "买菜原料", necessityLevel: "personal_priority" as const };
+  const items: LineItem[] = [
+    { name: "牛奶", originalAmountCents: 1000 },
+    { name: "鸡蛋", originalAmountCents: 1000, category: "生活", subcategory: "买菜原料", necessityLevel: "personal_priority" },
+    { name: "零食", originalAmountCents: 1000, necessityLevel: "flexible", necessityReason: "零食" },
+    { name: "衬衫", originalAmountCents: 1000, category: "生活", subcategory: "衣服", necessityLevel: "flexible" },
+    { name: "外套", originalAmountCents: 5000, category: "生活", subcategory: "衣服", necessityLevel: "essential", taxStatus: "exempt" },
+    { name: "小费", originalAmountCents: 500, necessityLevel: "essential", taxStatus: "exempt" },
+    { name: "税", originalAmountCents: 520, necessityLevel: "unexpected", taxStatus: "tax" },
+  ];
+  const split = resplitTaxLines(items, record);
+  assert.deepEqual(split.filter((item) => item.taxStatus === "tax").map(
+    (item) => [item.subcategory, item.necessityLevel, item.originalAmountCents]),
+  [["买菜原料", "personal_priority", 390], ["衣服", "essential", 130]]);
+  assert.equal(split[0].necessityLevel, undefined);
+  assert.equal(split[2].necessityLevel, "personal_priority");
+  assert.equal(split[2].necessityReason, null);
+  assert.equal(split[3].necessityLevel, "essential");
+  assert.equal(split[5], items[5]);
+  assert.deepEqual(resplitTaxLines(split, record), split);
+});
+
+test("bulk classification updates each item and preserves unrelated fields", () => {
+  const defaults = { category: "骐骐", subcategory: "玩具", necessityLevel: "essential" as const };
+  const persons = [{ personId: 1, name: "Robin" }, { personId: 4, name: "Luna" }, { personId: 5, name: "Family" }];
+  const items: LineItem[] = [
+    { name: "鞋", originalAmountCents: 2000, category: "慢慢", subcategory: "衣服", personId: 4, necessityLevel: "flexible", necessityReason: "配饰" },
+    { name: "税", originalAmountCents: 260, personId: 5, taxStatus: "tax", necessityReason: "必需品的税" },
+  ];
+  const pair = { category: "骐骐", subcategory: "玩具" };
+
+  const categorized = applyItemClassification(items, { pair }, defaults, persons);
+  assert.deepEqual(categorized, [
+    { ...items[0], category: null, subcategory: null, personId: 1 },
+    { ...items[1], category: null, subcategory: null },
+  ]);
+
+  const prioritized = applyItemClassification(items, { necessityLevel: "essential" }, defaults, persons);
+  assert.deepEqual(prioritized, [
+    { ...items[0], necessityLevel: "essential", necessityReason: null },
+    { ...items[1], necessityLevel: "essential" },
+  ]);
+
+  const combined = applyItemClassification(items, { pair: { category: "生活", subcategory: null }, necessityLevel: "flexible" }, defaults, persons);
+  assert.deepEqual(combined, [
+    { ...items[0], category: "生活", subcategory: null, personId: 5 },
+    { ...items[1], category: "生活", subcategory: null, personId: 5, necessityLevel: "flexible", necessityReason: null },
+  ]);
+  assert.equal(items[0].category, "慢慢");
 });
